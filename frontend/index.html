@@ -1,0 +1,118 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>VGHUB - Demo</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      :root{--gold:#d4a90b;--bg:#0b0b0b}
+      body{margin:0;background:var(--bg);color:#eee;font-family:Inter,Arial;padding:20px}
+      .container{max-width:1000px;margin:0 auto}
+      header{display:flex;justify-content:space-between;align-items:center}
+      .title{color:var(--gold);font-size:28px;font-weight:800}
+      .game{background:#0f0f0f;padding:12px;border-radius:8px;margin-bottom:10px}
+      .btn{background:var(--gold);color:#111;padding:8px 12px;border-radius:8px;border:none;cursor:pointer}
+      .btn-dark{background:#111;border:1px solid rgba(255,255,255,0.04);color:#eee;padding:8px 12px;border-radius:8px}
+      .cart{position:fixed;right:20px;bottom:20px;background:#0f0f0f;padding:10px;border-radius:10px;border:1px solid rgba(212,169,11,0.2)}
+      input,p{padding:8px}
+      .small{color:#ccc;font-size:14px}
+    </style>
+  </head>
+  <body>
+    <div id="root" class="container"></div>
+
+    <!-- React via CDN for quick demo -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+    <script>
+      const e = React.createElement;
+      const apiBase = '';
+
+      function App(){
+        const [games, setGames] = React.useState([]);
+        const [cart, setCart] = React.useState([]);
+        const [promo, setPromo] = React.useState('');
+        const [loading, setLoading] = React.useState(false);
+
+        React.useEffect(()=>{ fetch('/api/games').then(r=>r.json()).then(setGames).catch(console.error); }, []);
+
+        function addToCart(g){
+          setCart(prev => {
+            const found = prev.find(x=>x.id===g.id);
+            if(found) return prev.map(x=> x.id===g.id ? {...x, qty: x.qty+1} : x);
+            return [...prev, {...g, qty:1}];
+          });
+        }
+
+        function removeFromCart(id){
+          setCart(prev => prev.filter(x=>x.id!==id));
+        }
+
+        async function checkout(){
+          if(cart.length===0){ alert('Cart empty'); return; }
+          setLoading(true);
+          try{
+            const res = await fetch('/create-checkout-session', {
+              method:'POST',
+              headers:{ 'Content-Type':'application/json' },
+              body: JSON.stringify({ cart: cart.map(({id, qty})=>({id, qty})), promo })
+            });
+            const j = await res.json();
+            if(j.free){
+              alert('Promo applied — order is free. (Demo)'); setCart([]); setPromo('');
+            } else if(j.url){
+              // redirect to Stripe Checkout
+              window.location.href = j.url;
+            } else if (j.error){
+              alert('Error: ' + j.error);
+            } else {
+              alert('Unexpected response. See console.');
+              console.log(j);
+            }
+          }catch(err){
+            console.error(err); alert('Checkout failed: ' + err.message);
+          } finally{ setLoading(false); }
+        }
+
+        const total = cart.reduce((s,g)=> s + (g.price||0) * (g.qty||1), 0);
+
+        return e('div', null,
+          e('header', null,
+            e('div', {className:'title'}, 'VGHUB'),
+            e('div', {className:'small'}, 'Demo store — Stripe test mode available (backend required)')
+          ),
+          e('main', null,
+            e('section', null,
+              games.map(g => e('div', {key:g.id, className:'game'},
+                e('div', {style:{display:'flex', justifyContent:'space-between', alignItems:'center'}},
+                  e('div', null, e('strong', null, g.title), e('div', {className:'small'}, g.desc)),
+                  e('div', null, e('div', null, '$' + (g.price||0).toFixed(2)),
+                    e('div', {style:{marginTop:8}}, e('button', {className:'btn', onClick: ()=>addToCart(g)}, 'Buy'))
+                  )
+                )
+              ))
+            ),
+            e('div', {style:{height:40}})
+          ),
+          e('div', {className:'cart'},
+            e('div', null, e('strong', null, 'Cart: $' + total.toFixed(2))),
+            e('div', {style:{marginTop:8}},
+              cart.map(item => e('div', {key:item.id, style:{marginBottom:6}},
+                item.title + ' x' + item.qty + ' ',
+                e('button', {className:'btn-dark', onClick: ()=>removeFromCart(item.id)}, 'Remove')
+              ))
+            ),
+            e('div', {style:{marginTop:8}},
+              e('input', {placeholder:'Promo code (DISCO)', value:promo, onChange: e=>setPromo(e.target.value)}),
+              e('div', {style:{height:8}}),
+              e('button', {className:'btn', onClick: checkout, disabled: loading}, loading ? 'Processing...' : 'Checkout')
+            )
+          )
+        );
+      }
+
+      ReactDOM.createRoot(document.getElementById('root')).render(e(App));
+    </script>
+  </body>
+</html>
